@@ -60,6 +60,12 @@ export default async function handler(req, res) {
           city: t(r[7]),
         };
       });
+    if (req.query?.summary || /[?&]summary=/.test(req.url || '')) {
+      const free = items.filter((i) => !i.full);
+      const beds = free.reduce((n, i) => n + Math.min(50, Math.max(0, ...(i.persons.match(/\d+/g) || ['0']).map(Number))), 0);
+      res.setHeader('Cache-Control', 'public, s-maxage=7200, stale-while-revalidate=86400');
+      return send(res, 200, { total: items.length, free: free.length, beds });
+    }
     res.setHeader('Cache-Control', 'public, s-maxage=7200, stale-while-revalidate=86400');
     return send(res, 200, { updated: new Date().toISOString(), columns: header.length, items });
   } catch (e) {

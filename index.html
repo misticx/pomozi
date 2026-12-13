@@ -41,6 +41,7 @@
   .stay span { color: var(--muted); font-size: .92rem; }
   .stay .go { margin-left: auto; font-weight: 600; color: var(--accent); white-space: nowrap; }
   @media (max-width: 600px) { .stay .go { display: none; } }
+  .stay-card { grid-column: 1 / -1; margin-top: 0; }
   .count { color: var(--muted); font-size: .92rem; padding: 4px 0 14px; }
 
   .grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(260px, 1fr)); gap: 18px; padding-bottom: 60px; }
@@ -110,7 +111,7 @@
 <main class="wrap">
   <a class="stay" href="/smestaj">
     <span class="ico" aria-hidden="true">🏠</span>
-    <div><b>Spisak ljudi koji nude smeštaj</b><span>Više od hiljadu domaćina, sa pretragom po mestu i broju osoba.</span></div>
+    <div><b>Spisak ljudi koji nude smeštaj</b><span id="stayText">Više od hiljadu domaćina, sa pretragom po mestu i broju osoba.</span></div>
     <span class="go">Otvori spisak →</span>
   </a>
   <div class="toolbar">
@@ -202,13 +203,18 @@ const mapsQuery = (it) => encodeURIComponent([it.address, it.place].filter(Boole
 
 let items = [];
 let filter = 'sve';
+let listingsLoaded = false;
+let stayFree = 0; // domaćini iz spiska smeštaja koji imaju mesta
 let pending = []; // { file, preview, url? }
 
 // ---------- list ----------
 function renderChips() {
   const counts = items.reduce((m, it) => ((m[it.category] = (m[it.category] || 0) + 1), m), {});
-  const entries = [['sve', `Sve (${items.length})`]].concat(
-    Object.entries(CATS).map(([k, [label, icon]]) => [k, `${icon} ${label}${counts[k] ? ` (${counts[k]})` : ''}`]),
+  const entries = [['sve', listingsLoaded ? `Sve (${items.length})` : 'Sve']].concat(
+    Object.entries(CATS).map(([k, [label, icon]]) => {
+      const n = (counts[k] || 0) + (k === 'smestaj' ? stayFree : 0);
+      return [k, `${icon} ${label}${n ? ` (${n.toLocaleString('sr-Latn-RS')})` : ''}`];
+    }),
   );
   $('#chips').innerHTML = entries.map(([k, label]) =>
     `<button class="chip" data-cat="${k}" aria-pressed="${k === filter}">${esc(label)}</button>`).join('');
@@ -220,10 +226,14 @@ function render() {
   const shown = items.filter((it) =>
     (filter === 'sve' || it.category === filter) &&
     (!q || [it.title, it.description, it.place, it.address, it.name].join(' ').toLowerCase().includes(q)));
-  $('#count').textContent = items.length
+  const hasStay = filter === 'smestaj' && stayFree > 0;
+  $('#count').textContent = items.length && !(hasStay && !shown.length)
     ? `${shown.length} ${shown.length === 1 ? 'ponuda' : 'ponuda'} prikazano`
     : '';
-  $('#grid').innerHTML = shown.length ? shown.map((it) => {
+  const stayCard = filter === 'smestaj' && stayFree
+    ? `<a class="stay stay-card" href="/smestaj"><span class="ico" aria-hidden="true">🏠</span><div><b>${stayFree.toLocaleString('sr-Latn-RS')} domaćina ima slobodan smeštaj</b><span>Pogledajte ceo spisak sa pretragom po mestu i broju osoba.</span></div><span class="go">Otvori spisak →</span></a>`
+    : '';
+  $('#grid').innerHTML = stayCard + (shown.length ? shown.map((it) => {
     const [label, icon] = CATS[it.category] || CATS.ostalo;
     const img = it.images?.[0];
     return `<button class="card" data-id="${esc(it.id)}">
@@ -234,9 +244,9 @@ function render() {
         <p class="desc">${esc(it.description)}</p>
         <span class="meta">${esc([it.place, timeAgo(it.createdAt)].filter(Boolean).join(' · '))}</span>
       </div></button>`;
-  }).join('') : `<div class="empty">${items.length
+  }).join('') : hasStay ? '' : `<div class="empty">${items.length
       ? 'Nema ponuda za ovaj izbor.'
-      : 'Ovde će se pojaviti ponude pomoći. Ako možete nečim da pomognete, bilo hranom, odećom, smeštajem ili prevozom, objavite to i ljudi kojima je potrebno javiće vam se.'}</div>`;
+      : 'Ovde će se pojaviti ponude pomoći. Ako možete nečim da pomognete, bilo hranom, odećom, smeštajem ili prevozom, objavite to i ljudi kojima je potrebno javiće vam se.'}</div>`);
 }
 
 function timeAgo(ts) {
@@ -249,11 +259,24 @@ function timeAgo(ts) {
   return d === 1 ? 'juče' : `pre ${d} dana`;
 }
 
+async function loadStay() {
+  try {
+    const r = await fetch('/api/smestaj?summary=1');
+    if (!r.ok) return;
+    const d = await r.json();
+    stayFree = d.free || 0;
+    if (stayFree) $('#stayText').textContent = `${stayFree.toLocaleString('sr-Latn-RS')} domaćina ima mesta za oko ${d.beds.toLocaleString('sr-Latn-RS')} osoba. Pretraga po mestu i broju osoba.`;
+    listingsLoaded ? render() : renderChips();
+  } catch {}
+}
+loadStay();
+
 async function load() {
   try {
     const r = await fetch('/api/listings', { cache: 'no-store' });
     const data = await r.json();
     items = data.items || [];
+    listingsLoaded = true;
   } catch {
     $('#count').textContent = 'Ponude trenutno ne mogu da se učitaju. Osvežite stranicu.';
     return;
