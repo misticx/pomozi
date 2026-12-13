@@ -13,7 +13,7 @@ const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '
 export async function notifyNewListing(item) {
   const key = process.env.RESEND_API_KEY;
   const to = process.env.NOTIFY_EMAIL;
-  if (!key || !to) return;
+  if (!key || !to) return { ok: false, error: 'not configured' };
 
   const when = new Date(item.createdAt).toLocaleString('sr-RS', { timeZone: 'Europe/Belgrade' });
   const where = [item.address, item.place].filter(Boolean).join(', ');
@@ -58,9 +58,13 @@ export async function notifyNewListing(item) {
       }),
       signal: AbortSignal.timeout(8000),
     });
-    if (!r.ok) console.error('Resend', r.status, await r.text());
+    if (r.ok) return { ok: true };
+    const error = `${r.status} ${await r.text()}`;
+    console.error('Resend', error);
+    return { ok: false, error };
   } catch (e) {
     // A failed notification must never block the listing itself.
     console.error('Resend', e);
+    return { ok: false, error: String(e) };
   }
 }

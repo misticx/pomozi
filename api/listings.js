@@ -109,8 +109,8 @@ export default async function handler(req, res) {
       await put(`oglasi/${id}.json`, JSON.stringify(item), {
         access: 'public', addRandomSuffix: false, contentType: 'application/json', cacheControlMaxAge: 60,
       });
-      await notifyNewListing(item);
-      return send(res, 201, { item, token });
+      const mail = await notifyNewListing(item);
+      return send(res, 201, { item, token, notified: mail.ok });
     }
 
     if (req.method === 'DELETE') return handleDelete(await readJson(req), res);
