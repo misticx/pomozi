@@ -74,7 +74,7 @@ async function handleDelete(b, res) {
 export default async function handler(req, res) {
   try {
     if (req.method === 'GET') {
-      return send(res, 200, { items: await loadAll() }, { 'Cache-Control': 'public, s-maxage=10, stale-while-revalidate=30' });
+      return send(res, 200, { items: await loadAll() }, { 'Cache-Control': 'public, s-maxage=60, stale-while-revalidate=600' });
     }
 
     if (req.method === 'POST') {
