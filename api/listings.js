@@ -3,6 +3,7 @@ import {
   CATEGORIES, MAX_PIN_FAILS, addMarker, checkPin, clean, hash, hashPin, isAdmin, isOwnBlobUrl,
   listAll, newId, newToken, readJson, safeEqual, send, validId,
 } from './_lib.js';
+import { notifyNewListing } from './_notify.js';
 
 // oglasi/<id>.json          public listing data (nothing secret)
 // tajne/<id>-<random>.json  owner secrets; the random suffix makes the URL unguessable
@@ -108,6 +109,7 @@ export default async function handler(req, res) {
       await put(`oglasi/${id}.json`, JSON.stringify(item), {
         access: 'public', addRandomSuffix: false, contentType: 'application/json', cacheControlMaxAge: 60,
       });
+      await notifyNewListing(item);
       return send(res, 201, { item, token });
     }
 
