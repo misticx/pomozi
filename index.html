@@ -34,6 +34,13 @@
   .chip { border: 1px solid var(--line); background: var(--card); border-radius: 999px; padding: 7px 14px; font-size: .95rem; color: var(--ink); }
   .chip[aria-pressed="true"] { background: var(--accent); color: var(--accent-ink); border-color: var(--accent); }
   .search { flex: 1 1 220px; min-width: 200px; border: 1px solid var(--line); border-radius: 999px; padding: 10px 16px; font: inherit; background: var(--card); }
+  .stay { display: flex; align-items: center; gap: 14px; margin-top: 18px; padding: 14px 18px; background: var(--accent-soft); border: 1px solid #c9dccf; border-radius: var(--radius); text-decoration: none; color: var(--ink); }
+  .stay:hover { border-color: var(--accent); }
+  .stay .ico { font-size: 1.8rem; line-height: 1; }
+  .stay b { display: block; }
+  .stay span { color: var(--muted); font-size: .92rem; }
+  .stay .go { margin-left: auto; font-weight: 600; color: var(--accent); white-space: nowrap; }
+  @media (max-width: 600px) { .stay .go { display: none; } }
   .count { color: var(--muted); font-size: .92rem; padding: 4px 0 14px; }
 
   .grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(260px, 1fr)); gap: 18px; padding-bottom: 60px; }
@@ -101,6 +108,11 @@
 </header>
 
 <main class="wrap">
+  <a class="stay" href="/smestaj">
+    <span class="ico" aria-hidden="true">🏠</span>
+    <div><b>Spisak ljudi koji nude smeštaj</b><span>Više od hiljadu domaćina, sa pretragom po mestu i broju osoba.</span></div>
+    <span class="go">Otvori spisak →</span>
+  </a>
   <div class="toolbar">
     <div class="chips" id="chips" role="group" aria-label="Kategorije"></div>
     <input class="search" id="search" type="search" placeholder="Pronađi…" aria-label="Pretraga">

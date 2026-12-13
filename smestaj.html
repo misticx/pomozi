@@ -1,0 +1,249 @@
+<!DOCTYPE html>
+<html lang="sr">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Smeštaj – Pomozi drugima</title>
+<meta name="description" content="Spisak ljudi koji nude smeštaj stanovnicima Bariča, sa pretragom po mestu i broju osoba.">
+<meta property="og:title" content="Smeštaj za stanovnike Bariča">
+<meta property="og:description" content="Spisak ljudi koji nude smeštaj, sa pretragom po mestu i broju osoba.">
+<style>
+  :root {
+    --bg: #f7f6f2; --card: #fff; --ink: #1f2722; --muted: #5d6a61; --line: #e3e1d9;
+    --accent: #2f6b4f; --accent-ink: #fff; --accent-soft: #e5efe9; --warn: #8a5a12; --warn-soft: #f6ecd9;
+    --radius: 14px; --shadow: 0 1px 2px rgba(0,0,0,.05), 0 4px 16px rgba(0,0,0,.05);
+  }
+  * { box-sizing: border-box; }
+  body { margin: 0; font-family: system-ui, -apple-system, "Segoe UI", Roboto, sans-serif; background: var(--bg); color: var(--ink); line-height: 1.5; }
+  a { color: var(--accent); }
+  button, select, input { font: inherit; }
+  .wrap { max-width: 1120px; margin: 0 auto; padding: 0 20px; }
+
+  header { background: var(--card); border-bottom: 1px solid var(--line); }
+  .hero { padding: 22px 0 22px; }
+  .back { display: inline-block; font-size: .92rem; text-decoration: none; margin-bottom: 8px; }
+  .back:hover { text-decoration: underline; }
+  .hero h1 { margin: 0 0 4px; font-size: clamp(1.5rem, 4vw, 2.1rem); letter-spacing: -.01em; }
+  .hero p { margin: 0; color: var(--muted); max-width: 680px; }
+
+  .stats { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 12px; padding: 18px 0 4px; }
+  .stat { background: var(--card); border: 1px solid var(--line); border-radius: var(--radius); padding: 12px 16px; box-shadow: var(--shadow); }
+  .stat b { display: block; font-size: 1.5rem; line-height: 1.2; font-variant-numeric: tabular-nums; }
+  .stat span { color: var(--muted); font-size: .88rem; }
+
+  .toolbar { display: flex; flex-wrap: wrap; gap: 10px; align-items: center; padding: 16px 0 8px; }
+  .search { flex: 1 1 260px; min-width: 200px; border: 1px solid var(--line); border-radius: 999px; padding: 10px 16px; background: var(--card); }
+  select { border: 1px solid var(--line); border-radius: 999px; padding: 9px 14px; background: var(--card); color: var(--ink); }
+  .check { display: inline-flex; align-items: center; gap: 8px; font-size: .95rem; color: var(--ink); padding: 0 4px; cursor: pointer; }
+  .check input { width: 18px; height: 18px; accent-color: var(--accent); }
+  .count { color: var(--muted); font-size: .92rem; padding: 4px 0 12px; }
+
+  .tbl { width: 100%; border-collapse: separate; border-spacing: 0; background: var(--card); border: 1px solid var(--line); border-radius: var(--radius); overflow: hidden; box-shadow: var(--shadow); }
+  .tbl th { text-align: left; font-size: .8rem; text-transform: uppercase; letter-spacing: .04em; color: var(--muted); font-weight: 600; background: #fbfaf7; padding: 11px 14px; border-bottom: 1px solid var(--line); white-space: nowrap; }
+  .tbl td { padding: 12px 14px; border-bottom: 1px solid var(--line); vertical-align: top; font-size: .95rem; }
+  .tbl tr:last-child td { border-bottom: 0; }
+  .tbl tbody tr:hover td { background: #fcfbf8; }
+  .tbl tr.full td { color: var(--muted); }
+  .name { font-weight: 600; }
+  .place { color: var(--muted); font-size: .88rem; }
+  .addr a { text-decoration: none; }
+  .addr a:hover { text-decoration: underline; }
+  .phone { white-space: nowrap; font-weight: 600; text-decoration: none; }
+  .phone:hover { text-decoration: underline; }
+  .num { font-variant-numeric: tabular-nums; text-align: center; }
+  .badge { display: inline-block; font-size: .78rem; font-weight: 600; border-radius: 999px; padding: 2px 10px; white-space: nowrap; }
+  .badge.ok { color: var(--accent); background: var(--accent-soft); }
+  .badge.no { color: var(--warn); background: var(--warn-soft); }
+  .when { color: var(--muted); font-size: .85rem; white-space: nowrap; }
+  .lbl { display: none; }
+
+  .more { display: block; margin: 18px auto 0; border: 1px solid var(--line); background: var(--card); border-radius: 999px; padding: 11px 24px; font-weight: 600; cursor: pointer; }
+  .more:hover { border-color: #c9d6cd; }
+  .empty { text-align: center; color: var(--muted); padding: 50px 20px; border: 1px dashed var(--line); border-radius: var(--radius); background: var(--card); }
+  footer { color: var(--muted); font-size: .88rem; text-align: center; padding: 28px 20px 40px; }
+
+  @media (max-width: 760px) {
+    .stats { grid-template-columns: 1fr 1fr 1fr; gap: 8px; }
+    .stat { padding: 10px 12px; } .stat b { font-size: 1.2rem; } .stat span { font-size: .78rem; }
+    .tbl, .tbl tbody { display: block; background: transparent; border: 0; box-shadow: none; }
+    .tbl thead { display: none; }
+    .tbl tr { display: grid; grid-template-columns: 1fr auto; gap: 4px 12px; background: var(--card); border: 1px solid var(--line); border-radius: var(--radius); padding: 14px 16px; margin-bottom: 10px; box-shadow: var(--shadow); }
+    .tbl td { display: block; padding: 0; border: 0; }
+    .tbl tbody tr:hover td { background: transparent; }
+    .tbl td.c-name { grid-column: 1; }
+    .tbl td.c-status { grid-column: 2; grid-row: 1; text-align: right; }
+    .tbl td.c-addr, .tbl td.c-phone { grid-column: 1 / -1; }
+    .tbl td.c-persons, .tbl td.c-dur { grid-column: span 1; font-size: .9rem; text-align: left; }
+    .tbl td.c-when { grid-column: 1 / -1; }
+    .lbl { display: inline; color: var(--muted); }
+    .phone { display: inline-block; padding: 4px 0; font-size: 1.05rem; }
+  }
+</style>
+</head>
+<body>
+<header>
+  <div class="wrap hero">
+    <a class="back" href="/">← Sve objave pomoći</a>
+    <h1>Smeštaj</h1>
+    <p>Ljudi koji su se javili da prime ljude iz Bariča. Pozovite domaćina direktno i dogovorite se. Spisak se preuzima iz zajedničke tabele i osvežava se na svaka dva sata.</p>
+  </div>
+</header>
+
+<main class="wrap">
+  <div class="stats" id="stats" aria-live="polite">
+    <div class="stat"><b id="sFree">–</b><span>domaćina ima mesta</span></div>
+    <div class="stat"><b id="sBeds">–</b><span>mesta za osobe</span></div>
+    <div class="stat"><b id="sAll">–</b><span>ukupno prijavljenih</span></div>
+  </div>
+
+  <div class="toolbar">
+    <input class="search" id="q" type="search" placeholder="Pronađi mesto, ulicu ili ime…" aria-label="Pretraga">
+    <select id="persons" aria-label="Broj osoba">
+      <option value="0">Bilo koliko osoba</option>
+      <option value="2">Za 2+ osobe</option>
+      <option value="3">Za 3+ osobe</option>
+      <option value="4">Za 4+ osobe</option>
+      <option value="6">Za 6+ osoba</option>
+      <option value="10">Za 10+ osoba</option>
+    </select>
+    <select id="dur" aria-label="Koliko dugo">
+      <option value="">Bilo koliko dugo</option>
+      <option value="neograniceno">Neograničeno</option>
+      <option value="2–7 dana">2–7 dana</option>
+      <option value="ne znam">Ne zna se</option>
+    </select>
+    <select id="sort" aria-label="Redosled">
+      <option value="new">Najnovije prvo</option>
+      <option value="big">Najviše mesta prvo</option>
+    </select>
+    <label class="check"><input type="checkbox" id="showFull"> Prikaži i popunjene</label>
+  </div>
+  <div class="count" id="count">Učitavanje spiska…</div>
+  <div id="list"></div>
+</main>
+
+<footer id="foot">
+  Sajt samo prenosi podatke iz tabele. Proverite smeštaj direktno sa domaćinom.
+</footer>
+
+<script>
+const PAGE = 60;
+let all = [], shown = PAGE;
+const $ = (id) => document.getElementById(id);
+const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+
+const CYR = { а:'a',б:'b',в:'v',г:'g',д:'d',ђ:'dj',е:'e',ж:'z',з:'z',и:'i',ј:'j',к:'k',л:'l',љ:'lj',м:'m',н:'n',њ:'nj',о:'o',п:'p',р:'r',с:'s',т:'t',ћ:'c',у:'u',ф:'f',х:'h',ц:'c',ч:'c',џ:'dz',ш:'s' };
+function norm(s) {
+  return String(s || '').toLowerCase()
+    .replace(/[а-џ]/g, (c) => CYR[c] ?? c)
+    .replace(/đ/g, 'dj')
+    .normalize('NFD').replace(/[̀-ͯ]/g, '')
+    .replace(/\s+/g, ' ').trim();
+}
+// "6-7" -> 7, "4" -> 4, "2-3 osobe" -> 3
+function maxPersons(s) {
+  const n = String(s || '').match(/\d+/g);
+  return n ? Math.max(...n.map(Number)) : 0;
+}
+function telHref(p) {
+  let d = String(p || '').replace(/[^\d+]/g, '');
+  if (!d) return '';
+  if (/^381/.test(d)) d = '+' + d;
+  if (/^00/.test(d)) d = '+' + d.slice(2);
+  return 'tel:' + d;
+}
+function mapsHref(it) {
+  const q = [it.address, it.city].filter(Boolean).join(', ');
+  return q ? 'https://www.google.com/maps/search/?api=1&query=' + encodeURIComponent(q) : '';
+}
+function when(iso, dateOnly) {
+  if (!iso) return '';
+  const d = new Date(iso);
+  if (dateOnly) return d.toLocaleDateString('sr-Latn-RS', { day: 'numeric', month: 'numeric' });
+  return d.toLocaleDateString('sr-Latn-RS', { day: 'numeric', month: 'numeric' }) + ' u ' +
+         d.toLocaleTimeString('sr-Latn-RS', { hour: '2-digit', minute: '2-digit' });
+}
+const fmt = (n) => n.toLocaleString('sr-Latn-RS');
+
+function filtered() {
+  const q = norm($('q').value);
+  const words = q ? q.split(' ') : [];
+  const min = +$('persons').value;
+  const dur = $('dur').value;
+  const showFull = $('showFull').checked;
+  let list = all.filter((it) => {
+    if (!showFull && it.full) return false;
+    if (min && it.max < min) return false;
+    if (dur && !norm(it.duration).startsWith(norm(dur))) return false;
+    return words.every((w) => it.hay.includes(w));
+  });
+  if ($('sort').value === 'big') list = list.slice().sort((a, b) => b.max - a.max || b.ts - a.ts);
+  return list;
+}
+
+function row(it) {
+  const tel = telHref(it.phone), map = mapsHref(it);
+  const addr = it.address ? (map ? `<a href="${esc(map)}" target="_blank" rel="noopener">${esc(it.address)}</a>` : esc(it.address)) : '<span class="place">Adresa nije navedena</span>';
+  return `<tr class="${it.full ? 'full' : ''}">
+    <td class="c-name"><div class="name">${esc(it.name || 'Bez imena')}</div>${it.city ? `<div class="place">${esc(it.city)}</div>` : ''}</td>
+    <td class="c-addr addr">${addr}</td>
+    <td class="c-phone">${tel ? `<a class="phone" href="${esc(tel)}">${esc(it.phone)}</a>` : esc(it.phone)}</td>
+    <td class="c-persons num"><span class="lbl">Osoba: </span>${esc(it.persons || '–')}</td>
+    <td class="c-dur"><span class="lbl">Koliko dugo: </span>${esc(it.duration || '–')}</td>
+    <td class="c-status">${it.full ? '<span class="badge no">Popunjeno</span>' : '<span class="badge ok">Ima mesta</span>'}</td>
+    <td class="c-when when">${esc(when(it.time, it.dateOnly))}</td>
+  </tr>`;
+}
+
+function render() {
+  const list = filtered();
+  $('count').textContent = list.length
+    ? `Prikazano ${fmt(Math.min(shown, list.length))} od ${fmt(list.length)} domaćina`
+    : '';
+  if (!list.length) {
+    $('list').innerHTML = '<div class="empty">Nema domaćina za ovu pretragu. Probajte drugo mesto ili uključite „Prikaži i popunjene”.</div>';
+    return;
+  }
+  $('list').innerHTML = `<table class="tbl">
+    <thead><tr><th>Domaćin</th><th>Adresa</th><th>Telefon</th><th class="num">Osoba</th><th>Koliko dugo</th><th>Status</th><th>Prijavljen</th></tr></thead>
+    <tbody>${list.slice(0, shown).map(row).join('')}</tbody></table>` +
+    (list.length > shown ? `<button class="more" id="more">Prikaži još (${fmt(list.length - shown)})</button>` : '');
+  const more = $('more');
+  if (more) more.onclick = () => { shown += PAGE * 2; render(); };
+}
+
+function stats() {
+  const free = all.filter((it) => !it.full);
+  $('sFree').textContent = fmt(free.length);
+  $('sBeds').textContent = fmt(free.reduce((s, it) => s + Math.min(it.max, 50), 0));
+  $('sAll').textContent = fmt(all.length);
+}
+
+let tmr;
+$('q').addEventListener('input', () => { clearTimeout(tmr); tmr = setTimeout(() => { shown = PAGE; render(); }, 150); });
+['persons', 'dur', 'sort', 'showFull'].forEach((id) => $(id).addEventListener('change', () => { shown = PAGE; render(); }));
+
+(async () => {
+  try {
+    const r = await fetch('/api/smestaj');
+    const data = await r.json();
+    if (!r.ok) throw new Error(data.error);
+    all = data.items.map((it) => ({
+      ...it,
+      max: maxPersons(it.persons),
+      ts: it.time ? Date.parse(it.time) : 0,
+      hay: norm([it.name, it.address, it.city, it.phone].join(' ')),
+    })).sort((a, b) => b.ts - a.ts);
+    stats();
+    render();
+    if (data.updated) {
+      $('foot').insertAdjacentHTML('beforeend', `<br>Spisak osvežen: ${esc(when(data.updated))}.`);
+    }
+  } catch (e) {
+    $('count').textContent = '';
+    $('list').innerHTML = '<div class="empty">Spisak trenutno nije dostupan. Pokušajte ponovo za nekoliko minuta.</div>';
+  }
+})();
+</script>
+</body>
+</html>
