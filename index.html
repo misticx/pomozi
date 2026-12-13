@@ -79,6 +79,10 @@
   .map { width: 100%; height: 280px; border: 0; border-radius: 12px; display: block; margin: 8px 0 4px; }
   .notice { background: #fff8e6; border: 1px solid #f0dfae; border-radius: 12px; padding: 14px 16px; margin-bottom: 14px; }
   .notice code { word-break: break-all; font-size: .85rem; }
+  .owner { margin-top: 16px; color: var(--muted); font-size: .92rem; }
+  .owner summary { cursor: pointer; }
+  .pin-form { display: flex; gap: 8px; margin-top: 10px; }
+  .pin-form input { flex: 1; }
   .mine { margin-top: 18px; border-top: 1px solid var(--line); padding-top: 14px; }
 
   footer { color: var(--muted); font-size: .88rem; text-align: center; padding: 24px 20px 40px; }
@@ -99,7 +103,7 @@
 <main class="wrap">
   <div class="toolbar">
     <div class="chips" id="chips" role="group" aria-label="Kategorije"></div>
-    <input class="search" id="search" type="search" placeholder="Pretraži ponude…" aria-label="Pretraga">
+    <input class="search" id="search" type="search" placeholder="Pronađi…" aria-label="Pretraga">
   </div>
   <div class="count" id="count">Učitavanje…</div>
   <div class="grid" id="grid"></div>
@@ -142,6 +146,9 @@
       </div>
       <label>E-mail <small>telefon ili e-mail je obavezan</small>
         <input name="email" type="email" maxlength="120">
+      </label>
+      <label>Šifra za brisanje oglasa <small>izmislite šifru od bar 6 znakova i zapamtite je. Samo uz nju ćete moći da obrišete oglas kada pomoć više nije dostupna.</small>
+        <input name="pin" type="password" minlength="6" maxlength="100" autocomplete="new-password" required>
       </label>
       <label>Slike <small>do 5 slika</small>
         <input id="files" type="file" accept="image/*" multiple>
@@ -217,7 +224,7 @@ function render() {
       </div></button>`;
   }).join('') : `<div class="empty">${items.length
       ? 'Nema ponuda za ovaj izbor.'
-      : 'Još nema objavljenih ponuda. Budite prvi koji će ponuditi pomoć.'}</div>`;
+      : 'Ovde će se pojaviti ponude pomoći. Ako možete nečim da pomognete, bilo hranom, odećom, smeštajem ili prevozom, objavite to i ljudi kojima je potrebno javiće vam se.'}</div>`;
 }
 
 function timeAgo(ts) {
@@ -286,9 +293,16 @@ function openDetail(id) {
         src="https://maps.google.com/maps?q=${q}&output=embed" title="Mapa"></iframe>
       <a href="https://www.google.com/maps/search/?api=1&query=${q}" target="_blank" rel="noopener">Otvori u Google mapama →</a>` : ''}
     <div class="actions" style="margin-top:18px">
+      <button class="btn ghost" id="reportBtn">Prijavi neprimeren oglas</button>
       <button class="btn ghost" id="shareBtn">Podeli</button>
       ${mine ? `<button class="btn danger" id="delBtn">Obriši moj oglas</button>` : ''}
-    </div>`;
+    </div>
+    ${mine ? '' : `<details class="owner"><summary>Vi ste objavili ovaj oglas? Obrišite ga</summary>
+      <form id="pinForm" class="pin-form">
+        <input type="password" name="pin" placeholder="Šifra za brisanje" autocomplete="current-password" required aria-label="Šifra za brisanje">
+        <button class="btn danger" type="submit">Obriši</button>
+      </form>
+      <p class="err" id="pinErr" role="alert"></p></details>`}`;
   const strip = $('.strip', $('#detailBody'));
   strip?.addEventListener('click', (e) => {
     if (e.target.tagName !== 'IMG') return;
@@ -300,7 +314,19 @@ function openDetail(id) {
     if (navigator.share) { try { await navigator.share({ title: it.title, url }); } catch {} }
     else { await navigator.clipboard.writeText(url); $('#shareBtn').textContent = 'Link kopiran'; }
   };
-  if (mine) $('#delBtn').onclick = () => removeListing(mine.id, mine.token);
+  if (mine) $('#delBtn').onclick = () => removeListing(mine.id, { token: mine.token });
+  $('#pinForm')?.addEventListener('submit', async (e) => {
+    e.preventDefault();
+    $('#pinErr').textContent = '';
+    const msg = await removeListing(it.id, { pin: e.target.pin.value });
+    if (msg) $('#pinErr').textContent = msg;
+  });
+  $('#reportBtn').onclick = async () => {
+    if (!confirm('Prijaviti ovaj oglas administratoru kao neprimeren ili lažan?')) return;
+    $('#reportBtn').disabled = true;
+    try { await api('POST', '/api/report', { id: it.id }); $('#reportBtn').textContent = 'Prijavljeno, hvala'; }
+    catch (ex) { alert(ex.message); $('#reportBtn').disabled = false; }
+  };
   $('#detailDlg').showModal();
 }
 
@@ -364,6 +390,7 @@ $('#form').addEventListener('submit', async (e) => {
   if (f.title.trim().length < 3) return (err.textContent = 'Unesite naslov.');
   if (f.description.trim().length < 5) return (err.textContent = 'Unesite opis.');
   if (!f.phone.trim() && !f.email.trim()) return (err.textContent = 'Ostavite telefon ili e-mail da bi vas ljudi kontaktirali.');
+  if (f.pin.length < 6) return (err.textContent = 'Šifra za brisanje mora imati bar 6 znakova.');
   err.textContent = '';
   const btn = $('#submitBtn');
   btn.disabled = true;
@@ -408,8 +435,9 @@ function showPosted(item, token) {
   const link = deleteLink(item.id, token);
   $('#infoBody').innerHTML = `
     <p>Vaša ponuda je sada vidljiva svima na sajtu.</p>
-    <div class="notice"><strong>Sačuvajte ovaj link</strong> ako ćete želeti da obrišete oglas kada pomoć više nije dostupna
-      (na ovom uređaju oglas možete obrisati i bez njega):<br><code>${esc(link)}</code></div>
+    <div class="notice"><strong>Kada pomoć više nije dostupna</strong>, obrišite oglas: otvorite ga i unesite svoju šifru za brisanje.
+      Na ovom telefonu možete ga obrisati i preko „Moji oglasi“ na dnu stranice.<br><br>
+      Ako zaboravite šifru, sačuvajte i ovaj lični link za brisanje (ne delite ga):<br><code>${esc(link)}</code></div>
     <div class="actions"><button class="btn ghost" id="copyDel">Kopiraj link</button><button class="btn" data-close>U redu</button></div>`;
   $('#copyDel').onclick = async () => { await navigator.clipboard.writeText(link); $('#copyDel').textContent = 'Kopirano'; };
   $('#infoDlg').showModal();
@@ -429,15 +457,17 @@ function showMine() {
       <button class="btn danger" data-del="${esc(m.id)}">Obriši</button></div>`).join('') : '<p>Nemate oglasa na ovom uređaju.</p>';
   $('#infoBody').onclick = (e) => {
     const id = e.target.dataset.del;
-    if (id) removeListing(id, getMine().find((m) => m.id === id).token);
+    if (id) removeListing(id, { token: getMine().find((m) => m.id === id).token });
   };
   $('#infoDlg').showModal();
 }
 
-async function removeListing(id, token) {
+// creds: { token } from this device / delete link, or { pin } typed by the owner.
+// Returns an error message (shown inline for PIN attempts) or undefined.
+async function removeListing(id, creds) {
   if (!confirm('Da li sigurno želite da obrišete ovaj oglas? Ovo ne može da se poništi.')) return;
   try {
-    await api('DELETE', '/api/listings', { id, token });
+    await api('DELETE', '/api/listings', { id, ...creds });
     items = items.filter((x) => x.id !== id);
     dropMine(id);
     document.querySelectorAll('dialog[open]').forEach((d) => d.close());
@@ -445,6 +475,7 @@ async function removeListing(id, token) {
     renderMineLink();
     alert('Oglas je obrisan.');
   } catch (ex) {
+    if (creds.pin) return ex.message;
     alert(ex.message);
   }
 }
@@ -455,7 +486,7 @@ async function removeListing(id, token) {
   const token = decodeURIComponent(location.hash.slice(1));
   if (!id || !token) return;
   history.replaceState(null, '', '/');
-  setTimeout(() => removeListing(id, token), 300);
+  setTimeout(() => removeListing(id, { token }), 300);
 })();
 
 // ---------- dialogs ----------

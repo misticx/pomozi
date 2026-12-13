@@ -1,0 +1,182 @@
+<!DOCTYPE html>
+<html lang="sr">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<meta name="robots" content="noindex, nofollow">
+<title>Admin – Pomozi drugima</title>
+<style>
+  :root { --bg:#f4f4f1; --card:#fff; --ink:#1f2722; --muted:#5d6a61; --line:#e3e1d9; --accent:#2f6b4f; --danger:#a33a2c; --warn:#fff3d6; }
+  * { box-sizing: border-box; }
+  body { margin:0; font-family: system-ui, -apple-system, "Segoe UI", Roboto, sans-serif; background:var(--bg); color:var(--ink); line-height:1.45; }
+  button, input, select { font: inherit; }
+  .wrap { max-width: 1100px; margin: 0 auto; padding: 20px; }
+  header { display:flex; justify-content:space-between; align-items:center; gap:12px; flex-wrap:wrap; margin-bottom: 16px; }
+  h1 { margin:0; font-size:1.5rem; }
+  .btn { border:0; border-radius:10px; padding:9px 16px; font-weight:600; background:var(--accent); color:#fff; cursor:pointer; }
+  .btn.ghost { background:#fff; color:var(--ink); border:1px solid var(--line); }
+  .btn.danger { background:var(--danger); }
+  .btn:disabled { opacity:.5; cursor:default; }
+  .login { max-width:420px; margin:12vh auto; background:var(--card); padding:28px; border-radius:16px; border:1px solid var(--line); }
+  .login input { width:100%; padding:11px 12px; border:1px solid var(--line); border-radius:10px; margin:10px 0 14px; }
+  .err { color:var(--danger); font-weight:600; min-height:1.3em; }
+  .bar { display:flex; gap:10px; flex-wrap:wrap; align-items:center; background:var(--card); border:1px solid var(--line); border-radius:12px; padding:10px 12px; margin-bottom:14px; position:sticky; top:8px; z-index:2; }
+  .bar input[type=search], .bar select { padding:8px 10px; border:1px solid var(--line); border-radius:8px; }
+  .bar input[type=search] { flex:1 1 200px; }
+  .stat { color:var(--muted); font-size:.92rem; }
+  .row { display:grid; grid-template-columns: 28px 96px 1fr auto; gap:14px; align-items:start; background:var(--card); border:1px solid var(--line); border-radius:12px; padding:12px; margin-bottom:10px; }
+  .row.flag { background:var(--warn); border-color:#ecd28e; }
+  .row input[type=checkbox] { width:20px; height:20px; margin-top:4px; }
+  .thumbs { display:flex; flex-wrap:wrap; gap:4px; }
+  .thumbs img { width:96px; height:72px; object-fit:cover; border-radius:8px; background:#eee; }
+  .thumbs img + img { width:46px; height:34px; }
+  .ph { width:96px; height:72px; border-radius:8px; background:#e5efe9; display:grid; place-items:center; font-size:1.8rem; }
+  .row h3 { margin:0 0 4px; font-size:1.02rem; }
+  .row p { margin:0 0 6px; white-space:pre-wrap; font-size:.93rem; }
+  .meta { color:var(--muted); font-size:.85rem; }
+  .badge { display:inline-block; font-size:.78rem; font-weight:700; padding:2px 8px; border-radius:999px; background:#e5efe9; color:var(--accent); margin-right:6px; }
+  .badge.red { background:#f7dcd7; color:var(--danger); }
+  .empty { text-align:center; color:var(--muted); padding:40px; }
+  @media (max-width:640px) { .row { grid-template-columns: 24px 1fr; } .row .thumbs, .row .ph { grid-column: 2; } .row > div:last-child { grid-column: 1 / -1; } }
+</style>
+</head>
+<body>
+<div id="loginView" class="login" hidden>
+  <h1>Admin pristup</h1>
+  <p class="meta">Unesite admin ključ (ADMIN_KEY).</p>
+  <form id="loginForm">
+    <input id="keyInput" type="password" autocomplete="current-password" required aria-label="Admin ključ">
+    <p class="err" id="loginErr"></p>
+    <button class="btn" type="submit">Uđi</button>
+  </form>
+</div>
+
+<div id="appView" class="wrap" hidden>
+  <header>
+    <h1>Admin – sve objave</h1>
+    <div style="display:flex;gap:8px">
+      <a class="btn ghost" href="/" style="text-decoration:none">← Sajt</a>
+      <button class="btn ghost" id="refresh">Osveži</button>
+      <button class="btn ghost" id="logout">Odjavi se</button>
+    </div>
+  </header>
+  <div class="bar">
+    <label class="stat"><input type="checkbox" id="all"> sve</label>
+    <input type="search" id="q" placeholder="Pretraga po naslovu, opisu, kontaktu…">
+    <select id="sort">
+      <option value="new">Najnovije prvo</option>
+      <option value="reports">Najviše prijava prvo</option>
+    </select>
+    <span class="stat" id="stat"></span>
+    <button class="btn danger" id="delSel" disabled>Obriši izabrane</button>
+  </div>
+  <div id="list"></div>
+</div>
+
+<script>
+const CATS = { hrana:['Hrana','🍞'], garderoba:['Garderoba','👕'], smestaj:['Smeštaj','🏠'], prevoz:['Prevoz','🚗'],
+  higijena:['Higijena','🧴'], lekovi:['Lekovi','💊'], alat:['Alat i rad','🛠️'], ostalo:['Ostalo','🤝'] };
+const KEY = 'pomozi-admin-key';
+const $ = (s) => document.querySelector(s);
+const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;' }[c]));
+let key = sessionStorage.getItem(KEY);
+let items = [], reports = {}, selected = new Set();
+
+async function post(url, body, method = 'POST') {
+  const r = await fetch(url, { method, headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) });
+  const d = await r.json().catch(() => ({}));
+  if (!r.ok) throw Object.assign(new Error(d.error || 'Greška'), { status: r.status });
+  return d;
+}
+
+async function load() {
+  try {
+    const [a, l] = await Promise.all([
+      post('/api/admin', { key }),
+      fetch('/api/listings?t=' + Date.now(), { cache: 'no-store' }).then((r) => r.json()),
+    ]);
+    reports = a.reports || {};
+    items = l.items || [];
+    $('#loginView').hidden = true;
+    $('#appView').hidden = false;
+    render();
+  } catch (e) {
+    sessionStorage.removeItem(KEY);
+    key = null;
+    $('#appView').hidden = true;
+    $('#loginView').hidden = false;
+    if (e.status === 403) $('#loginErr').textContent = e.message;
+  }
+}
+
+function render() {
+  const q = $('#q').value.trim().toLowerCase();
+  let shown = items.filter((it) => !q || [it.title, it.description, it.name, it.phone, it.email, it.place, it.address].join(' ').toLowerCase().includes(q));
+  if ($('#sort').value === 'reports') shown = [...shown].sort((a, b) => (reports[b.id] || 0) - (reports[a.id] || 0));
+  const flagged = items.filter((it) => reports[it.id]).length;
+  $('#stat').textContent = `${items.length} objava · ${flagged} prijavljenih · ${selected.size} izabrano`;
+  $('#delSel').disabled = !selected.size;
+  $('#list').innerHTML = shown.length ? shown.map((it) => {
+    const [label, icon] = CATS[it.category] || CATS.ostalo;
+    const n = reports[it.id] || 0;
+    const imgs = it.images || [];
+    return `<div class="row ${n ? 'flag' : ''}">
+      <input type="checkbox" data-sel="${esc(it.id)}" ${selected.has(it.id) ? 'checked' : ''} aria-label="Izaberi">
+      ${imgs.length ? `<div class="thumbs">${imgs.map((u) => `<a href="${esc(u)}" target="_blank" rel="noopener"><img src="${esc(u)}" alt="" loading="lazy"></a>`).join('')}</div>` : `<div class="ph">${icon}</div>`}
+      <div>
+        <h3>${esc(it.title)}</h3>
+        <div style="margin-bottom:6px"><span class="badge">${icon} ${esc(label)}</span>${n ? `<span class="badge red">⚠ ${n} ${n === 1 ? 'prijava' : 'prijava'}</span>` : ''}</div>
+        <p>${esc(it.description)}</p>
+        <div class="meta">${esc([it.name, it.phone, it.email].filter(Boolean).join(' · '))}</div>
+        <div class="meta">${esc([it.address, it.place].filter(Boolean).join(', '))} · ${new Date(it.createdAt).toLocaleString('sr-RS')} ·
+          <a href="/?oglas=${encodeURIComponent(it.id)}" target="_blank" rel="noopener">otvori na sajtu</a></div>
+      </div>
+      <div><button class="btn danger" data-del="${esc(it.id)}">Obriši</button></div>
+    </div>`;
+  }).join('') : '<div class="empty">Nema objava.</div>';
+}
+
+async function remove(ids) {
+  const list = items.filter((it) => ids.includes(it.id));
+  const msg = ids.length === 1
+    ? `Obrisati „${list[0]?.title}“? Ovo ne može da se poništi.`
+    : `Obrisati ${ids.length} objava? Ovo ne može da se poništi.`;
+  if (!confirm(msg)) return;
+  const failed = [];
+  for (const id of ids) {
+    try { await post('/api/listings', { id, adminKey: key }, 'DELETE'); items = items.filter((x) => x.id !== id); }
+    catch (e) { if (e.status !== 404) failed.push(id); else items = items.filter((x) => x.id !== id); }
+    selected.delete(id);
+  }
+  render();
+  if (failed.length) alert(`Nije obrisano: ${failed.length}. Pokušajte ponovo.`);
+}
+
+$('#loginForm').onsubmit = (e) => {
+  e.preventDefault();
+  key = $('#keyInput').value.trim();
+  sessionStorage.setItem(KEY, key);
+  $('#loginErr').textContent = '';
+  load();
+};
+$('#logout').onclick = () => { sessionStorage.removeItem(KEY); location.reload(); };
+$('#refresh').onclick = load;
+$('#q').oninput = render;
+$('#sort').onchange = render;
+$('#all').onchange = (e) => {
+  document.querySelectorAll('[data-sel]').forEach((c) => (e.target.checked ? selected.add(c.dataset.sel) : selected.delete(c.dataset.sel)));
+  render();
+};
+$('#list').addEventListener('change', (e) => {
+  const id = e.target.dataset.sel;
+  if (!id) return;
+  e.target.checked ? selected.add(id) : selected.delete(id);
+  render();
+});
+$('#list').addEventListener('click', (e) => { if (e.target.dataset.del) remove([e.target.dataset.del]); });
+$('#delSel').onclick = () => remove([...selected]);
+
+if (key) load(); else $('#loginView').hidden = false;
+</script>
+</body>
+</html>
